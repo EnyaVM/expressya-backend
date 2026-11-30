@@ -309,7 +309,7 @@ def separar_cantidad(conn, linea_id: UUID, cantidad: int, usuario_id: UUID, clav
     ).fetchone()[0]
     conn.execute("INSERT INTO movimiento_saldo (movimiento_id, saldo, cantidad) VALUES (%s, 'E', %s), (%s, 'C', %s)",
                  (movimiento_id, -cantidad, movimiento_id, -cantidad))
-    return {"linea_id": str(linea_id), "cantidad_separada": s + cantidad, "estado": nuevo_estado}
+    return {"linea_id": str(linea_id), "q": q, "s": s + cantidad, "k": k, "estado": nuevo_estado}
 
 
 @router.post("/v1/lineas-pedido/{linea_id}/separaciones")

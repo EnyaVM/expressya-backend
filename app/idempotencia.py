@@ -9,22 +9,19 @@ from app.db import pool
 from app.errores import ErrorDeNegocio
 
 
+CLAVE_NO_V4 = "La cabecera Clave-Operacion debe ser un UUID v4."
+
+
 def validar_clave_operacion(clave_str: str | None) -> UUID:
-    """Valida que la cabecera Clave-Operacion exista y sea un UUID válido."""
     if not clave_str:
-        raise ErrorDeNegocio(
-            400,
-            "SOLICITUD_INVALIDA",
-            "Falta la cabecera obligatoria Clave-Operacion.",
-        )
+        raise ErrorDeNegocio(400, "SOLICITUD_INVALIDA", "Falta la cabecera obligatoria Clave-Operacion.")
     try:
-        return UUID(str(clave_str).strip())
+        clave = UUID(str(clave_str).strip())
     except ValueError as exc:
-        raise ErrorDeNegocio(
-            400,
-            "SOLICITUD_INVALIDA",
-            "La cabecera Clave-Operacion debe ser un UUID válido.",
-        ) from exc
+        raise ErrorDeNegocio(400, "SOLICITUD_INVALIDA", CLAVE_NO_V4) from exc
+    if clave.version != 4:
+        raise ErrorDeNegocio(400, "SOLICITUD_INVALIDA", CLAVE_NO_V4)
+    return clave
 
 
 def clave_tomada_por_un_pago(conn, clave: UUID) -> bool:

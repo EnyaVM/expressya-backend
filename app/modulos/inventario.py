@@ -17,4 +17,4 @@ def consultar_disponibilidad(darkstore_id: UUID, producto_id: UUID):
         ).fetchone()
     if fila is None:
         raise ErrorDeNegocio(404, "NO_ENCONTRADO", "El producto no existe en esta Dark Store")
-    return {"disponibilidad": fila[0]}
+    return {"darkstore_id": str(darkstore_id), "producto_id": str(producto_id), "disponibilidad": fila[0]}

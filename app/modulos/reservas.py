@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from app.db import pool
 from app.errores import ErrorDeNegocio, RutaReserva
-from app.idempotencia import calcular_huella, clave_tomada_por_un_pago
+from app.idempotencia import calcular_huella, clave_tomada_por_un_pago, validar_clave_operacion
 
 router = APIRouter(prefix="/v1", tags=["M02 Reservas"], route_class=RutaReserva)
 
@@ -305,10 +305,8 @@ def _responder_operacion_reserva(conn, operacion: str, clave: UUID, cliente_id: 
     return JSONResponse(r["cuerpo"], status_code=r["estado_http"])
 
 
-def leer_clave_operacion(clave: UUID = Header(alias="Clave-Operacion")) -> UUID:
-    if clave.version != 4:
-        raise ErrorDeNegocio(400, "SOLICITUD_INVALIDA", "Clave-Operacion debe ser UUID v4")
-    return clave
+def leer_clave_operacion(clave: str | None = Header(default=None, alias="Clave-Operacion")) -> UUID:
+    return validar_clave_operacion(clave)
 
 
 @router.post("/checkouts", status_code=201)
