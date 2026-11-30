@@ -50,11 +50,11 @@ def test_cada_solicitud_deja_una_linea_json_con_correlacion_contrato_clave_y_dur
 
     entrada = [e for e in captura.entradas() if e.get("contrato") == "CL-02"][-1]
     assert respuesta.status_code == 201
-    assert entrada["clave"] == clave
-    assert entrada["resultado"] == 201
+    assert entrada["clave_operacion"] == clave
+    assert (entrada["resultado"], entrada["estado_http"]) == ("APLICADA", 201)
     assert entrada["duracion_ms"] >= 0
     assert entrada["correlacion"] == respuesta.headers["X-Correlacion"]
-    assert entrada["objeto"] == {}
+    assert (entrada["objeto"], entrada["objeto_id"]) == (None, None)
     UUID(entrada["correlacion"])
 
 
@@ -75,7 +75,8 @@ def test_el_objeto_es_el_id_de_la_ruta(captura):
                          json={"motivo": "x"})
 
     entrada = [e for e in captura.entradas() if e.get("contrato") == "CL-13"][-1]
-    assert entrada["objeto"] == {"pedido_id": str(pedido)}
+    assert (entrada["objeto"], entrada["objeto_id"]) == ("pedido", str(pedido))
+    assert (entrada["resultado"], entrada["estado_http"]) == ("RECHAZADA", 404)
 
 
 def test_tp020_los_logs_no_llevan_claves_tokens_ni_cookies(captura, monkeypatch):
@@ -98,7 +99,7 @@ def test_tp020_los_logs_no_llevan_claves_tokens_ni_cookies(captura, monkeypatch)
     assert len(captura.lineas) >= 5
     for secreto in (CLAVE, csrf, cookie, api):
         assert secreto not in texto
-    assert all({"correlacion", "fecha", "nivel"} <= e.keys() for e in captura.entradas())
+    assert all({"correlacion", "ts", "nivel"} <= e.keys() for e in captura.entradas())
 
 
 def test_configurar_el_registro_dos_veces_no_duplica_las_lineas():
@@ -130,5 +131,12 @@ def test_si_la_aplicacion_falla_queda_registrado_un_500(captura):
     scope = {"type": "http", "method": "GET", "path": "/v1/falla", "headers": []}
     with pytest.raises(RuntimeError):
         asyncio.run(RegistroDeSolicitudes(falla, rutas=object())(scope, None, None))
-    assert captura.entradas()[-1]["resultado"] == 500
+    assert (captura.entradas()[-1]["resultado"], captura.entradas()[-1]["estado_http"]) == ("RECHAZADA", 500)
     assert captura.entradas()[-1]["ruta"] == "/v1/falla"
+
+
+def test_una_solicitud_invalida_queda_como_rechazada(captura):
+    TestClient(app).post("/v1/checkouts", headers={"Clave-Operacion": "no-es-uuid", "Cliente-Id": str(uuid4())},
+                         json={"darkstore_id": str(uuid4()), "lineas": [{"producto_id": str(uuid4()), "cantidad": 1}]})
+
+    assert (captura.entradas()[-1]["resultado"], captura.entradas()[-1]["estado_http"]) == ("RECHAZADA", 400)

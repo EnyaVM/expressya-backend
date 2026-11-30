@@ -7,7 +7,8 @@ from uuid import UUID, uuid4
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.routing import Match
 
-CAMPOS = ("correlacion", "metodo", "ruta", "contrato", "clave", "objeto", "resultado", "duracion_ms")
+CAMPOS = ("correlacion", "metodo", "ruta", "contrato", "clave_operacion", "objeto", "objeto_id", "resultado", "estado_http",
+          "duracion_ms")
 
 CONTRATOS = {
     ("GET", "/v1/darkstores/{darkstore_id}/productos/{producto_id}/disponibilidad"): "CL-01",
@@ -32,7 +33,7 @@ CONTRATOS = {
 
 class FormatoJSON(logging.Formatter):
     def format(self, registro):
-        entrada = {"fecha": self.formatTime(registro, "%Y-%m-%dT%H:%M:%S%z"), "nivel": registro.levelname,
+        entrada = {"ts": self.formatTime(registro, "%Y-%m-%dT%H:%M:%S%z"), "nivel": registro.levelname,
                    "origen": registro.name, "mensaje": registro.getMessage()}
         entrada |= {campo: getattr(registro, campo) for campo in CAMPOS if hasattr(registro, campo)}
         if registro.exc_info:
@@ -60,8 +61,15 @@ def plantilla_de(app, scope) -> tuple[str | None, dict]:
     for ruta in getattr(app, "routes", []):
         coincidencia, hijo = ruta.matches(scope)
         if coincidencia == Match.FULL:
-            return getattr(ruta, "path", None), {k: str(v) for k, v in hijo.get("path_params", {}).items()}
+            return getattr(ruta, "path", None), hijo.get("path_params", {})
     return None, {}
+
+
+def objeto_de(parametros: dict) -> tuple[str | None, str | None]:
+    if not parametros:
+        return None, None
+    nombre, valor = list(parametros.items())[-1]
+    return nombre.removesuffix("_id"), str(valor)
 
 
 class RegistroDeSolicitudes:
@@ -88,9 +96,11 @@ class RegistroDeSolicitudes:
         try:
             await self.app(scope, receive, enviar)
         finally:
-            plantilla, objeto = plantilla_de(self.rutas, scope)
+            plantilla, parametros = plantilla_de(self.rutas, scope)
+            objeto, objeto_id = objeto_de(parametros)
             self.bitacora.info("solicitud", extra={
                 "correlacion": correlacion, "metodo": scope["method"], "ruta": plantilla or scope["path"],
-                "contrato": CONTRATOS.get((scope["method"], plantilla)), "clave": cabeceras.get("clave-operacion"),
-                "objeto": objeto, "resultado": resultado["estado"],
+                "contrato": CONTRATOS.get((scope["method"], plantilla)), "clave_operacion": cabeceras.get("clave-operacion"),
+                "objeto": objeto, "objeto_id": objeto_id, "estado_http": resultado["estado"],
+                "resultado": "APLICADA" if resultado["estado"] < 400 else "RECHAZADA",
                 "duracion_ms": round((time.perf_counter() - inicio) * 1000, 1)})
