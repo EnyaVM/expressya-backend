@@ -107,4 +107,11 @@ def salud():
     return {"estado": "ok", "hora_servidor": hora}
 
 
-app.mount("/", StaticFiles(directory="static", html=True), name="static")
+class EstaticosSinCache(StaticFiles):
+    def file_response(self, *args, **kwargs):
+        respuesta = super().file_response(*args, **kwargs)
+        respuesta.headers["Cache-Control"] = "no-cache"
+        return respuesta
+
+
+app.mount("/", EstaticosSinCache(directory="static", html=True), name="static")
