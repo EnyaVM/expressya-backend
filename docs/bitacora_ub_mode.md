@@ -52,3 +52,29 @@ Responsable: Ian Maximiliano Molina Zavala. Herramientas: crapper (CRAP < 10), d
 | `reservas.py` | 36 | 0 |
 | `idempotencia.py` | 9 | 0 |
 | `pagos.py` | 63 | 2 (equivalentes) |
+
+## Cierre del 30 de noviembre
+
+Mismas compuertas sobre lo nuevo y lo cambiado. Las herramientas de esta corrida se reconstruyeron en el momento: CRAP = complejidad² × (1 − cobertura de líneas y ramas)³ + complejidad; el dryer compara la estructura del AST de cada función (es más estricto que el de la primera corrida); el mutador cambia comparaciones, `and`/`or`, condiciones de `if`, números, booleanos y valores de retorno.
+
+| # | Acción | Razón |
+|---|---|---|
+| 1 | Pruebas que fallan para CL-01, CL-08 y la Clave-Operacion v4 en 14 rutas; una sola regla en `validar_clave_operacion` | Contrato del OpenAPI y ADR-11; una decisión en un solo lugar |
+| 2 | Pruebas de formato JWT, revocación, firma alterada y vencimiento; `db/05` antes que la lógica | Decisión 1 B de Ian; primero la forma de los datos |
+| 3 | `preparar_demo` reconoce `db/05` (DEF-23) | La prueba de la demo lo detectó al agregar la migración |
+| 4 | Pruebas de PV-05, HU-09 y RNF 8 antes de `alertas.py`; se confirmó que la de HU-09 falla sin el cambio | TDD |
+| 5 | Log JSON con prueba de TP-020; se confirmó que falla si el middleware registra cabeceras | Probar el comportamiento, no la implementación |
+| 6 | Lanzador probado con un ExpressYa simulado, otro programa y el puerto libre | DEF-22 |
+| 7 | `token_de` (CRAP 10.0) dividido en `galleta_elegida` | CRAP < 10 |
+| 8 | Ciclos de fondo con `informar()` (duplicado 0.86 que introdujo este cambio) | Dryer |
+| 9 | Pruebas nuevas para sobrevivientes: conteo de avisos, umbral 0, 1 y tasa igual, 400 y 500 en el log, configuración doble, ruta desconocida, identidad del token con encabezados de prueba | Mutator |
+| 10 | Pruebas TP-007, TP-009, TP-013 (con hilos, 5 corridas seguidas) y TP-016 | Matriz TP completa salvo TP-019 |
+
+| Herramienta | Resultado |
+|---|---|
+| crapper sobre `app/` | 0 funciones ≥ 10 (máx. 9.0, `con_identidad`) |
+| dryer | Sin pares nuevos ≥ 0.8. Quedan pares previos de manejadores HTTP de pocas líneas y consultas de una sola sentencia que este dryer, más estricto, sí empareja; no son lógica duplicada |
+| mutator | `alertas.py` 18/1, `registro.py` 19/4, `seguridad.py` 71/13, `idempotencia.py` 30/0, `main.py` 13/1 (muertos/sobrevivientes) |
+| Pruebas | 310 (antes 258) |
+
+Sobrevivientes equivalentes de esta corrida: `return None` mutado a `None`; tamaños de sal, CSRF y secreto, parámetros de scrypt y tolerancia de reloj del JWT (no cambian el comportamiento observable); `split("=", 1)` en cookies (el JWT en base64url no lleva `=`); redondeo y factor de la duración del log; y `while True` de `main.repetir`. `scripts/preparar_demo.py::preparar` (CRAP 26) queda fuera de las compuertas, igual que en la primera corrida: es el lanzador de la demo y se prueba con `test_preparar_demo.py` y a mano.

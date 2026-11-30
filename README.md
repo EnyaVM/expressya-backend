@@ -22,7 +22,7 @@ Cada vez que se abre, el lanzador:
 | `picker.sur` | Interno | Igual que el picker, pero solo en Dark Store Sur (sirve para mostrar que no ve Norte) |
 | `admin` | Interno | Ver todas las tiendas, dar de alta cuentas y perfiles, activar o desactivar accesos, ver la auditoría y configurar la pasarela de prueba. **No opera** pedidos ni inventario |
 
-Los pagos usan la pasarela de prueba del proyecto y no hacen cargos reales. La identidad sale de la sesión del servidor: la página ya no manda `Cliente-Id` ni `Usuario-Id`, y si alguien los inventa se descartan (ver sección 9).
+Los pagos usan la pasarela de prueba del proyecto y no hacen cargos reales. La identidad sale del JWT de la sesión: la página ya no manda `Cliente-Id` ni `Usuario-Id`, y si alguien los inventa se descartan (ver sección 9). El guion de la demostración en vivo está en `docs/demo_c4.md`.
 
 ## Qué necesitas instalar (una sola vez)
 
@@ -72,7 +72,16 @@ uvicorn app.main:app --reload
 
 Entra con una cuenta creada con `python -m scripts.crear_cuentas_demo` (ver «Interfaz para la demostración»). En Swagger, haz `POST /v1/auth/login` con `"entregar_token": true` y usa el token como `Authorization: Bearer ...`.
 
-Al arrancar, la aplicación inicia un proceso que cada 5 segundos expira las reservas cuyo plazo de 300 s ya se cumplió, procesa eventos internos EV-01 pendientes y recuperan intentos de pago huérfanos en estado INICIADO.
+Al arrancar, la aplicación inicia procesos que cada 5 segundos expiran las reservas cuyo plazo de 300 s ya se cumplió, procesan eventos internos EV-01 pendientes, recuperan intentos de pago huérfanos en estado INICIADO y registran las alertas (PV-05, HU-09 y RNF 8).
+
+Variables de entorno opcionales:
+
+| Variable | Para qué | Si no se define |
+|---|---|---|
+| `EXPRESSYA_JWT_SECRETO` | Llave con la que se firman los JWT (en producción la entrega Vault, sección 7.1 del diseño) | Cada arranque genera una nueva y las sesiones abiertas se cierran |
+| `EXPRESSYA_UMBRAL_CANCELACIONES` | Tasa (de 0 a 1) de cancelaciones parciales por falta de inventario que dispara la alerta de RNF 8 | La tasa se muestra, pero no hay alerta: el cliente no ha fijado el umbral (Q-19) |
+
+El log de la aplicación sale en JSON por la salida estándar, una línea por solicitud con `ts`, `correlacion`, `contrato`, `clave_operacion`, `objeto`, `objeto_id`, `resultado` y `duracion_ms` (sección 8.4). Para el log de PostgreSQL en JSON, la sección 8.4 del diseño pide en `postgresql.conf`: `logging_collector = on`, `log_destination = 'jsonlog'`, `log_lock_waits = on`, `log_statement = 'none'` y `log_parameter_max_length = 0`.
 
 ## 4. Correr las pruebas
 
@@ -93,6 +102,8 @@ python -m scripts.evidencia_final
 Escribe `docs/matriz_trazabilidad.md` y `evidencia/junit_final.xml`.
 
 ## 5. Evidencia del desafío C1
+
+Los archivos `evidencia/c1_resultados.txt` y `evidencia/c2_resultados.txt` son corridas históricas del 16 de noviembre. La evidencia vigente es `evidencia/junit_final.xml` con `docs/matriz_trazabilidad.md` (sección 4).
 
 Con la base prendida y el entorno activado:
 
@@ -187,6 +198,7 @@ Regla general: **ante la duda, nunca se cobra ni se devuelve dos veces.** Lo que
 | 4 | Evento que falla 5 veces | Deja de reintentarlo y genera el aviso `EVENTO_SIN_PROCESAR` al responsable | Reintentarlo sin fin | `test_un_evento_que_falla_no_bloquea_a_los_demas` |
 | 5 | Reembolso solicitado que nunca se envió (`fecha_envio` vacía) | Lo envía | Enviar uno que ya salió | `test_caida_antes_de_enviar_el_reembolso_se_recupera` |
 | 6 | Reembolso enviado sin respuesta por 30 s o más | Lo pasa a `REEMBOLSO_EN_VERIFICACION` | Reenviarlo | `test_reembolso_enviado_sin_respuesta_por_caida_pasa_a_verificacion_sin_reenviar` |
+| 7 | Pago o reembolso con 30 minutos en verificación | Deja un aviso para el responsable (PV-05), una sola vez | Cambiar el estado del pago | `test_pv05_avisa_una_sola_vez_un_pago_en_verificacion_por_30_minutos` |
 
 ### Lo que hace el cliente al reintentar
 
@@ -268,17 +280,17 @@ Decisiones `PROPUESTA` del equipo (trazadas a D-05, P4 y P8):
 | Ruta | Quién | Qué hace |
 |---|---|---|
 | `POST /v1/auth/registro` | Cualquiera | Crea una cuenta de cliente (usuario en minúsculas, contraseña de 8 a 128 caracteres) |
-| `POST /v1/auth/login` `{usuario, clave, portal}` | Cualquiera | Abre una sesión de 8 h. Responde el perfil y un token CSRF; la sesión va en una cookie HttpOnly. Con `entregar_token: true` devuelve un token Bearer para la API |
-| `POST /v1/auth/logout`, `GET /v1/auth/me` | Con sesión | Cierra la sesión o devuelve la cuenta, sus perfiles y su token CSRF |
-| `GET/POST /v1/admin/cuentas`, `PATCH /v1/admin/cuentas/{id}`, `GET /v1/admin/auditoria` | Administración | Lista y da de alta cuentas con perfiles por tienda, activa o desactiva accesos (desactivar cierra sus sesiones) y consulta la auditoría |
+| `POST /v1/auth/login` `{usuario, clave, portal}` | Cualquiera | Emite un JWT de 8 h (duración elegida por el equipo). Responde el perfil y un token CSRF; el JWT va en una cookie HttpOnly. Con `entregar_token: true` devuelve el JWT para usarlo como Bearer |
+| `POST /v1/auth/logout`, `GET /v1/auth/me` | Con sesión | Revoca el JWT al instante (su `jti` queda en `token_revocado`) o devuelve la cuenta, sus perfiles y su token CSRF |
+| `GET/POST /v1/admin/cuentas`, `PATCH /v1/admin/cuentas/{id}`, `GET /v1/admin/auditoria` | Administración | Lista y da de alta cuentas con perfiles por tienda, activa o desactiva accesos (desactivar invalida sus JWT, aunque después se reactive) y consulta la auditoría |
 
 Reglas (`app/seguridad.py`, una sola frontera):
-- Las contraseñas se guardan con scrypt y sal; los tokens de sesión solo como SHA-256.
+- Las contraseñas se guardan con scrypt y sal. El JWT se firma con HS256; el servidor no lo guarda, solo los identificadores (`jti`) de los que se cerraron.
 - Un usuario inexistente y una contraseña incorrecta responden igual (401).
 - Cada cuenta entra solo a su portal: clientes a la tienda; personal y administración al interno. Cada pestaña guarda su propia sesión: la página genera un identificador por pestaña y lo manda en `X-Ventana` junto con `X-Portal`, y la cookie se llama `expressya_sesion_<portal>_<ventana>`. Así, en el mismo navegador se pueden tener abiertas varias cuentas a la vez (cliente en una pestaña, picker en otra, supervisor en otra). Una pestaña nueva pide iniciar sesión; duplicar una pestaña conserva la misma cuenta.
 - Los perfiles se validan en la tienda del objeto: por ejemplo, CL-06 y CL-17 exigen RESPONSABLE en la tienda del pedido.
 - Toda operación que cambia algo con cookie exige el encabezado `X-CSRF-Token`.
-- La identidad (`Cliente-Id` o `Usuario-Id`) la pone el servidor a partir de la sesión; lo que mande el navegador se descarta.
+- La identidad (`Cliente-Id` o `Usuario-Id`) la pone el servidor a partir del JWT; lo que mande el navegador se descarta.
 - Administración consulta todo, pero el servidor rechaza con 403 cualquier operación de pedidos, pagos o inventario hecha por ella.
 - Los perfiles por tienda salen de `asignacion_rol` (RNF-06), igual que antes.
 
@@ -287,12 +299,15 @@ Reglas (`app/seguridad.py`, una sola frontera):
 | Pide el desafío | Dónde está |
 |---|---|
 | Flujos de principio a fin | `tests/test_e2e_c4.py` y el recorrido en navegador de la sección «Interfaz para la demostración» |
-| Matriz Requisito → Diseño → Código → Prueba → Resultado (18 casos, todos automatizados) | `docs/matriz_trazabilidad.md`, generada con `python -m scripts.evidencia_final` |
+| Matriz Requisito → Diseño → Código → Prueba → Resultado (21 casos y las pruebas críticas TP-001 a TP-020 del diseño) | `docs/matriz_trazabilidad.md`, generada con `python -m scripts.evidencia_final` |
 | Defectos, corrección y regresión | `docs/defectos_y_regresiones.md` |
 | Decisión de IA aceptada, modificada y rechazada | `docs/defensa_ia.md` |
 | Anexo de cambios respecto de la Semana 3, ADR y lo no implementado | `docs/anexo_cambios_semana3.md` |
 | Calidad del código (ub-mode: CRAP, duplicación y mutación) | `docs/bitacora_ub_mode.md` |
 | CL-14 y CL-15: daño, inspección y reincorporación o desecho | `app/modulos/danos.py`, `tests/test_cl14_cl15_danos.py` |
+| Alertas PV-05, HU-09 y RNF 8 | `app/modulos/alertas.py`, `tests/test_alertas.py` |
+| Log JSON sin datos sensibles (8.4, TP-020) | `app/registro.py`, `tests/test_registro_json.py` |
+| Guion de la demostración en vivo | `docs/demo_c4.md` |
 
 ## Estructura
 
@@ -312,9 +327,11 @@ app/
     faltantes.py         M01 y M05: CL-09 conteo, CL-10 faltante, CL-11 retiro de reservas y CL-12 resolución (D-05)
     danos.py             M01: CL-14 daño, CL-15 inspección y reincorporación o desecho
     avisos.py            M06 Avisos: CL-18 con clave estable por origen
+    alertas.py           alertas PV-05 (30 min en verificación) y tasa de cancelaciones de RNF 8
     cuentas.py           registro, inicio de sesión, cuentas, perfiles y auditoría
     portal.py            consultas de la página (catálogo, pedidos, operación y pendientes por tienda)
-  seguridad.py           frontera de identidad: sesiones, CSRF, contraseñas y permisos de administración
+  seguridad.py           frontera de identidad: JWT y revocados, CSRF, contraseñas y permisos de administración
+  registro.py            log JSON de cada solicitud (sección 8.4)
 static/
   index.html             portal de clientes (tienda, bolsa, pedidos)
   interno/index.html     portal interno (operación por perfil, cuentas y auditoría)
@@ -342,7 +359,11 @@ tests/
   test_cl12_resolucion.py CL-12: ajuste, D-05 por fecha de compromiso, cancelación parcial y reembolso
   test_at02_limite_300s.py AT-02: vigente a los 299 s y vencida a los 300 s
   test_cl14_cl15_danos.py CL-14 y CL-15: daño, déficit, inspección y dos personas
-  test_cuentas.py        sesiones, CSRF, suplantación, portales, administración y auditoría
+  test_cuentas.py        JWT, revocación, CSRF, suplantación, portales, administración y auditoría
+  test_alertas.py        PV-05, HU-09 y tasa de RNF 8
+  test_registro_json.py  log JSON y TP-020
+  test_contratos_openapi.py respuestas de CL-01 y CL-08 y UUID v4 en todas las operaciones
+  test_tp_diseno.py      TP-007, TP-009, TP-013 y TP-016 del diseño
   test_reembolsos_en_cola.py reembolsos en cola, notificaciones incongruentes y reintento por interbloqueo
   test_ciclos.py         ciclos de fondo: un fallo no tumba el servidor
   conftest.py            activa las cabeceras de identidad solo para las pruebas
@@ -351,21 +372,23 @@ db/
   02_precio_producto.sql         agrega el precio unitario al producto
   03_clave_intento_pago.sql      guarda la Clave-Operacion en el intento antes de cobrar (PROPUESTA)
   04_cuentas_y_sesiones.sql      cuentas, sesiones y auditoría de accesos (PROPUESTA)
+  05_jwt_revocados.sql           JWT revocados y tokens_desde; retira la tabla sesion (decisión de Ian)
   90_datos_prueba.sql            datos semilla
   91_catalogo_c1.sql             productos de ropa y sus precios (se pueden editar; la demo los sincroniza)
   91_datos_c1.sql                5 tiendas e inventario inicial
   92_datos_c2.sql                usuario operativo de prueba con rol RESPONSABLE
   93_datos_c3.sql                supervisor y personal de tienda de prueba en las 5 tiendas
 docs/
-  matriz_trazabilidad.md         matriz de 18 casos con el resultado de la última corrida
+  matriz_trazabilidad.md         matriz de 21 casos y TP-001 a TP-020 con el resultado de la última corrida
+  demo_c4.md                     guion de la demostración en vivo
   defectos_y_regresiones.md      defectos, causa, corrección y prueba de regresión
   defensa_ia.md                  decisiones de IA aceptada, modificada y rechazada
   anexo_cambios_semana3.md       cambios respecto del diseño, ADR de construcción y lo no implementado
   bitacora_ub_mode.md            bitácora de calidad (CRAP, duplicación, mutación)
 evidencia/
   junit_final.xml                resultado de la última corrida de evidencia_final
-  c1_resultados.txt              log reproducible de las pruebas de C1
-  c2_resultados.txt              log reproducible de las pruebas de C2
+  c1_resultados.txt              histórico: corrida de C1 del 16 de noviembre
+  c2_resultados.txt              histórico: corrida de C2 del 16 de noviembre
 .github/
   workflows/pruebas.yml          corre las pruebas en cada pull request
   pull_request_template.md       lo que pide cada pull request

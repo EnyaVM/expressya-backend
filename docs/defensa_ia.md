@@ -28,3 +28,15 @@ Cada decisión indica qué propuso la IA, qué decidió una persona, por qué, y
 ## Antecedente del diseño (Semana 3)
 
 El reporte al cliente ya registraba D-08 aceptada, D-05 modificada y D-02 rechazada. En construcción se sumó D-28: la IA recomendó retirar la propuesta PR-01 (una reserva activa por cliente) y Ian decidió conservarla como propuesta retirable, pendiente de Q-18. Sigue así en el código (`uq_reserva_activa_cliente`, error `CHECKOUT_ACTIVO`).
+
+## Decisiones del cierre (30 de noviembre)
+
+La IA comparó toda la documentación final contra el repositorio y presentó cada diferencia con dos opciones y una recomendación; Ian decidió.
+
+| Diferencia | Recomendación de la IA | Decisión de Ian | Resultado | Evidencia |
+|---|---|---|---|---|
+| El diseño dice JWT y el código usaba sesiones del servidor | Conservar las sesiones y declararlas (no tocar algo que funciona) | **Rechazada:** JWT como el diseño, con lista de revocados para que cerrar sesión corte el acceso al instante | ADR-C7 revisado, `db/05` | SEG-03 en la matriz |
+| Reembolso FALLIDO que la pasarela confirma después (AT-6) | Aceptarlo y declararlo como excepción por ADV-004 | **Aceptada** | ADR-C13 | `test_c2_reembolsos.py` |
+| RNF 3 contradice P9 | Reescribirlo sin reasignar pedidos | **Aceptada** | Anexo, sección 4 | Respuesta del cliente P9 |
+| RNF 8 sin umbral del cliente | Mostrar la tasa y dejar la alerta apagada hasta Q-19 | **Aceptada** | ADR-C11 | ALR-01 en la matriz |
+| Log JSON de la sección 8.4 | Implementarlo o declararlo | **Implementarlo**, con los campos del ejemplo del diseño | ADR-C12 | `test_registro_json.py` (TP-020) |
