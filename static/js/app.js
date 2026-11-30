@@ -406,8 +406,8 @@ const AREAS = [
   { id: 'danos', titulo: 'Daños e inspecciones', roles: ['PERSONAL_TIENDA', 'INSPECTOR', 'AUTORIZADOR'],
     texto: 'Reporte de daño (CL-14: Personal de tienda), inspección (CL-15: Inspector) y reincorporación o desecho con una segunda persona (CL-15: Autorizador).',
     contratos: 'CL-14 y CL-15' },
-  { id: 'avisos', titulo: 'Avisos para el responsable', roles: ['RESPONSABLE'],
-    texto: 'Alertas del servidor para el responsable de la tienda. Los pagos y devoluciones en verificación se resuelven desde el detalle del pedido (CL-06 y CL-17).',
+  { id: 'avisos', titulo: 'Avisos de la tienda', roles: ['RESPONSABLE', 'SUPERVISOR'],
+    texto: 'Alertas del servidor: pagos y devoluciones en verificación por 30 minutos (PV-05), discrepancias nuevas (HU-09) y tasa de cancelaciones arriba del umbral (RNF 8). Los pagos se resuelven desde el detalle del pedido (CL-06 y CL-17).',
     contratos: null }
 ];
 
@@ -424,7 +424,7 @@ async function cargarOperacion() {
 }
 
 function pintarOperacion() {
-  const { inventario, pedidos, pendientes } = estado.ops;
+  const { inventario, pedidos, pendientes, cancelaciones: [tasa] } = estado.ops;
   const roles = rolesEn(estado.opsTienda);
   const conteo = e => pedidos.filter(p => p.estado === e).length;
   const diferencias = inventario.filter(i => i.e !== i.e_historial || i.n !== i.n_historial).length;
@@ -435,7 +435,8 @@ function pintarOperacion() {
     ['Agotados', inventario.filter(i => i.d <= 0).length, `de ${inventario.length} productos`],
     ['Bloqueados', inventario.filter(i => i.estado_producto === 'BLOQUEADO').length, 'productos'],
     ['Discrepancias abiertas', abiertas, 'en validación'],
-    ['Diferencias de historial', diferencias, diferencias ? 'revisar movimientos' : 'saldos cuadrados']
+    ['Diferencias de historial', diferencias, diferencias ? 'revisar movimientos' : 'saldos cuadrados'],
+    ['Cancelaciones por faltante', `${(Number(tasa.tasa) * 100).toFixed(1)} %`, `${tasa.pedidos_con_cancelacion} de ${tasa.pedidos_confirmados} pedidos · ${tasa.umbral === null ? 'umbral sin definir' : `umbral ${(tasa.umbral * 100).toFixed(1)} %`}`]
   ];
   const filtros = ['TODOS', 'PENDIENTE_DE_PAGO', 'CONFIRMADO', 'SIN_COMPRA', 'CANCELADO'];
   const lista = pedidos.filter(p => (estado.opsFiltro === 'TODOS' || p.estado === estado.opsFiltro) && (!estado.opsBusqueda || p.pedido_id.toUpperCase().includes(estado.opsBusqueda.toUpperCase())));

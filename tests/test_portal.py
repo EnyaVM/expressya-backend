@@ -86,5 +86,5 @@ def test_pendientes_de_la_tienda_muestran_conteos_danos_e_inspecciones():
     assert [(d['origen'], d['estado']) for d in p['discrepancias']] == [('CONTEO', 'EN_VALIDACION')]
     assert [(d['cantidad'], d['por_inspeccionar']) for d in p['danos']] == [(2, 1)]
     assert [(i['resultado'], i['resuelta']) for i in p['inspecciones']] == [('APTA', False)]
-    assert p['avisos'] == []
+    assert [a['tipo'] for a in p['avisos']] == ['DISCREPANCIA_ABIERTA']
     assert client.get(f'/v1/portal/pendientes/{tienda}', headers={'Usuario-Id': str(uuid4())}).status_code == 403

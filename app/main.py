@@ -12,12 +12,13 @@ from fastapi.exceptions import RequestValidationError
 from app.errores import ErrorDeNegocio, responder_error_de_negocio, responder_validacion
 from app.modulos import cuentas, portal
 from app.seguridad import Autenticacion
-from app.modulos import cancelaciones, danos, faltantes, inventario, pagos, pasarela_simulada, pedidos, reservas
+from app.modulos import alertas, cancelaciones, danos, faltantes, inventario, pagos, pasarela_simulada, pedidos, reservas
 
 SEGUNDOS_ENTRE_REVISIONES = 5
 
 registro = logging.getLogger("expressya.vencimiento")
 registro_pagos = logging.getLogger("expressya.pagos")
+registro_alertas = logging.getLogger("expressya.alertas")
 
 
 def expirar_reservas():
@@ -33,6 +34,12 @@ def procesar_pagos():
         cantidad = tarea()
         if cantidad:
             registro_pagos.info("%s: %s", nombre, cantidad)
+
+
+def revisar_alertas():
+    avisos = alertas.revisar()
+    if avisos:
+        registro_alertas.info("Avisos registrados: %s", avisos)
 
 
 def ejecutar_ciclo(tarea, bitacora) -> bool:
@@ -54,9 +61,11 @@ async def repetir(tarea, bitacora):
 async def ciclo_de_vida(app: FastAPI):
     tarea_vencimiento = asyncio.create_task(repetir(expirar_reservas, registro))
     tarea_eventos = asyncio.create_task(repetir(procesar_pagos, registro_pagos))
+    tarea_alertas = asyncio.create_task(repetir(revisar_alertas, registro_alertas))
     yield
     tarea_vencimiento.cancel()
     tarea_eventos.cancel()
+    tarea_alertas.cancel()
 
 
 app = FastAPI(title="ExpressYa", lifespan=ciclo_de_vida)

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Header, Request
 from psycopg.rows import dict_row
 from app.db import pool
 from app.errores import ErrorDeNegocio
+from app.modulos.alertas import TASA_DE_CANCELACIONES, umbral_de_cancelaciones
 from app.seguridad import es_administracion
 
 router = APIRouter(prefix='/v1/portal', tags=['Portal (consultas de interfaz)'])
@@ -55,6 +56,7 @@ CONSULTAS_OPERACION = {
                 WHERE v.darkstore_id=%s ORDER BY p.nombre''',
     'pedidos': '''SELECT p.pedido_id,p.estado,p.total_vigente::text AS total_vigente,p.fecha_creacion
                 FROM pedido p WHERE darkstore_id=%s ORDER BY fecha_creacion DESC LIMIT 100''',
+    'cancelaciones': TASA_DE_CANCELACIONES,
 }
 
 CONSULTAS_PENDIENTES = {
@@ -73,8 +75,12 @@ CONSULTAS_PENDIENTES = {
                 i.inspeccionado_por,EXISTS(SELECT 1 FROM movimiento_inventario m WHERE m.referencia_inspeccion_id=i.inspeccion_id) AS resuelta
                 FROM inspeccion_dano i JOIN producto p USING(producto_id)
                 WHERE i.darkstore_id=%s ORDER BY i.fecha DESC LIMIT 50""",
-    'avisos': """SELECT a.tipo,a.pedido_id,a.fecha,a.entregado_en FROM aviso a JOIN pedido pe USING(pedido_id)
-                WHERE a.destinatario_tipo='RESPONSABLE' AND pe.darkstore_id=%s ORDER BY a.fecha DESC LIMIT 50""",
+    'avisos': """SELECT a.tipo,a.pedido_id,a.fecha,a.entregado_en FROM aviso a
+                LEFT JOIN pedido pe ON pe.pedido_id=a.pedido_id
+                LEFT JOIN discrepancia d ON a.origen_tipo='DISCREPANCIA' AND d.discrepancia_id=a.origen_id
+                WHERE a.destinatario_tipo='RESPONSABLE'
+                AND %s=COALESCE(pe.darkstore_id,d.darkstore_id,CASE WHEN a.origen_tipo='DARK_STORE' THEN a.origen_id END)
+                ORDER BY a.fecha DESC LIMIT 50""",
 }
 
 
@@ -86,7 +92,9 @@ def consultar_tienda(request, usuario_id, tienda, consultas: dict) -> dict:
 
 @router.get('/operacion/{tienda}')
 def operacion(tienda: UUID, request: Request, usuario_id: UUID | None = Header(default=None, alias='Usuario-Id')):
-    return consultar_tienda(request, usuario_id, tienda, CONSULTAS_OPERACION)
+    datos = consultar_tienda(request, usuario_id, tienda, CONSULTAS_OPERACION)
+    datos['cancelaciones'][0]['umbral'] = umbral_de_cancelaciones()
+    return datos
 
 
 @router.get('/pendientes/{tienda}')
