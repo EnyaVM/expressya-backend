@@ -26,7 +26,7 @@ def test_la_salud_informa_la_hora_del_servidor():
     assert datetime.fromisoformat(hora).tzinfo is not None
 
 
-def test_swagger_permite_autorizar_con_el_token_de_sesion():
+def test_swagger_permite_autorizar_con_el_jwt():
     esquema = cliente.get("/openapi.json").json()
-    assert esquema["components"]["securitySchemes"]["sesion"]["scheme"] == "bearer"
-    assert esquema["security"] == [{"sesion": []}]
+    assert esquema["components"]["securitySchemes"]["jwt"] == {"type": "http", "scheme": "bearer", "bearerFormat": "JWT"}
+    assert esquema["security"] == [{"jwt": []}]

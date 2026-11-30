@@ -78,8 +78,8 @@ app.include_router(danos.router)
 def esquema_con_sesion():
     if app.openapi_schema is None:
         esquema = get_openapi(title=app.title, version="1.1.0", routes=app.routes)
-        esquema["components"]["securitySchemes"] = {"sesion": {"type": "http", "scheme": "bearer"}}
-        esquema["security"] = [{"sesion": []}]
+        esquema["components"]["securitySchemes"] = {"jwt": {"type": "http", "scheme": "bearer", "bearerFormat": "JWT"}}
+        esquema["security"] = [{"jwt": []}]
         app.openapi_schema = esquema
     return app.openapi_schema
 
