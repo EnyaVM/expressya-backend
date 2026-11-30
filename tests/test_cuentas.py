@@ -345,3 +345,16 @@ def test_un_jwt_vencido_no_abre_sesion(monkeypatch):
     token = token_de_api(cuenta("CLIENTE"))
 
     assert TestClient(app).get("/v1/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+
+
+def test_con_sesion_la_identidad_sale_del_token_aunque_esten_activos_los_encabezados_de_prueba(monkeypatch):
+    tienda, (producto,) = tienda_con_productos(1)
+    ana = sesion(cuenta("CLIENTE"), "cliente")
+    otra = sesion(cuenta("CLIENTE"), "cliente")
+    pedido = checkout(otra, tienda, producto).json()["pedido"]["pedido_id"]
+    otro_cliente = otra.get(f"/v1/portal/pedido/{pedido}").json()["cliente_id"]
+    monkeypatch.setenv("EXPRESSYA_ENCABEZADOS_DE_PRUEBA", "1")
+
+    respuesta = ana.get(f"/v1/portal/pedido/{pedido}", headers={"Cliente-Id": otro_cliente})
+
+    assert respuesta.status_code == 404

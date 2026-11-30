@@ -50,11 +50,11 @@ def envejecer_intento(intento_id, minutos):
 def test_pv05_avisa_una_sola_vez_un_pago_en_verificacion_por_30_minutos():
     tienda, (producto,) = tienda_con_productos(1)
     responsable = nuevo_usuario(tienda, "RESPONSABLE")
+    alertas.revisar()
     envejecer_intento(pago_en_verificacion(tienda, producto), 30)
 
-    alertas.revisar()
-    alertas.revisar()
-
+    assert alertas.revisar() == 1
+    assert alertas.revisar() == 0
     assert avisos_del_responsable(tienda, responsable).count("PAGO_EN_VERIFICACION_30_MIN") == 1
 
 
@@ -131,6 +131,24 @@ def test_rnf08_con_umbral_definido_avisa_una_vez_al_superarlo(monkeypatch):
     alertas.revisar()
 
     assert avisos_del_responsable(tienda, responsable).count("TASA_CANCELACIONES_ALTA") == 1
+
+
+def test_rnf08_una_tasa_igual_al_umbral_no_lo_supera(monkeypatch):
+    monkeypatch.setenv("EXPRESSYA_UMBRAL_CANCELACIONES", "0.5")
+    tienda, productos = tienda_con_productos(2)
+    responsable = nuevo_usuario(tienda, "RESPONSABLE")
+    pedido_pagado(tienda, [(productos[0], 1)])
+    cancelacion_parcial_por_faltante(tienda, productos)
+
+    alertas.revisar()
+
+    assert "TASA_CANCELACIONES_ALTA" not in avisos_del_responsable(tienda, responsable)
+
+
+@pytest.mark.parametrize("valor, umbral", [("0", 0.0), ("1", 1.0), ("0.25", 0.25)])
+def test_rnf08_el_umbral_acepta_valores_de_0_a_1(monkeypatch, valor, umbral):
+    monkeypatch.setenv("EXPRESSYA_UMBRAL_CANCELACIONES", valor)
+    assert alertas.umbral_de_cancelaciones() == umbral
 
 
 @pytest.mark.parametrize("valor", ["", "abc", "-0.1", "1.5"])

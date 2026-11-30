@@ -99,3 +99,36 @@ def test_tp020_los_logs_no_llevan_claves_tokens_ni_cookies(captura, monkeypatch)
     for secreto in (CLAVE, csrf, cookie, api):
         assert secreto not in texto
     assert all({"correlacion", "fecha", "nivel"} <= e.keys() for e in captura.entradas())
+
+
+def test_configurar_el_registro_dos_veces_no_duplica_las_lineas():
+    from app.registro import configurar_registro
+    configurar_registro()
+    configurar_registro()
+    assert sum(isinstance(m.formatter, FormatoJSON) for m in logging.getLogger("expressya").handlers) == 1
+
+
+def test_un_archivo_de_la_pagina_se_registra_con_su_ruta(captura):
+    TestClient(app).get("/js/comun.js")
+
+    assert captura.entradas()[-1]["ruta"] == "/js/comun.js"
+    assert captura.entradas()[-1]["contrato"] is None
+
+
+def test_una_ruta_desconocida_no_tiene_plantilla():
+    from app.registro import plantilla_de
+    assert plantilla_de(object(), {"type": "http", "path": "/x", "method": "GET"}) == (None, {})
+
+
+def test_si_la_aplicacion_falla_queda_registrado_un_500(captura):
+    import asyncio
+    from app.registro import RegistroDeSolicitudes
+
+    async def falla(scope, receive, send):
+        raise RuntimeError("caida")
+
+    scope = {"type": "http", "method": "GET", "path": "/v1/falla", "headers": []}
+    with pytest.raises(RuntimeError):
+        asyncio.run(RegistroDeSolicitudes(falla, rutas=object())(scope, None, None))
+    assert captura.entradas()[-1]["resultado"] == 500
+    assert captura.entradas()[-1]["ruta"] == "/v1/falla"

@@ -37,7 +37,7 @@ class FormatoJSON(logging.Formatter):
         entrada |= {campo: getattr(registro, campo) for campo in CAMPOS if hasattr(registro, campo)}
         if registro.exc_info:
             entrada["excepcion"] = self.formatException(registro.exc_info)
-        return json.dumps(entrada, ensure_ascii=False, default=str)
+        return json.dumps(entrada, default=str)
 
 
 def configurar_registro():
@@ -90,7 +90,7 @@ class RegistroDeSolicitudes:
         finally:
             plantilla, objeto = plantilla_de(self.rutas, scope)
             self.bitacora.info("solicitud", extra={
-                "correlacion": correlacion, "metodo": scope["method"], "ruta": plantilla or "sin ruta",
+                "correlacion": correlacion, "metodo": scope["method"], "ruta": plantilla or scope["path"],
                 "contrato": CONTRATOS.get((scope["method"], plantilla)), "clave": cabeceras.get("clave-operacion"),
                 "objeto": objeto, "resultado": resultado["estado"],
                 "duracion_ms": round((time.perf_counter() - inicio) * 1000, 1)})

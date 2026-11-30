@@ -24,25 +24,25 @@ registro_pagos = logging.getLogger("expressya.pagos")
 registro_alertas = logging.getLogger("expressya.alertas")
 
 
+def informar(bitacora, tareas):
+    for nombre, tarea in tareas:
+        resultado = tarea()
+        if resultado:
+            bitacora.info("%s: %s", nombre, resultado)
+
+
 def expirar_reservas():
-    expiradas = reservas.expirar_vencidas()
-    if expiradas:
-        registro.info("Reservas expiradas: %s", expiradas)
+    informar(registro, (("Reservas expiradas", reservas.expirar_vencidas),))
 
 
 def procesar_pagos():
-    for nombre, tarea in (("Eventos EV-01 procesados", pedidos.procesar_eventos_pendientes),
-                          ("Intentos INICIADO recuperados a EN_VERIFICACION", pagos.recuperar_intentos_iniciados),
-                          ("Reembolsos sin enviar recuperados", pagos.recuperar_reembolsos_sin_enviar)):
-        cantidad = tarea()
-        if cantidad:
-            registro_pagos.info("%s: %s", nombre, cantidad)
+    informar(registro_pagos, (("Eventos EV-01 procesados", pedidos.procesar_eventos_pendientes),
+                              ("Intentos INICIADO recuperados a EN_VERIFICACION", pagos.recuperar_intentos_iniciados),
+                              ("Reembolsos sin enviar recuperados", pagos.recuperar_reembolsos_sin_enviar)))
 
 
 def revisar_alertas():
-    avisos = alertas.revisar()
-    if avisos:
-        registro_alertas.info("Avisos registrados: %s", avisos)
+    informar(registro_alertas, (("Avisos registrados", alertas.revisar),))
 
 
 def ejecutar_ciclo(tarea, bitacora) -> bool:

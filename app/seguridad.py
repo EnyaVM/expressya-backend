@@ -95,17 +95,21 @@ def galleta(portal: str, ventana: str | None = None) -> str:
     return PREFIJO + portal + (f"_{ventana}" if ventana else "")
 
 
+def galleta_elegida(cabeceras: Headers) -> str | None:
+    galletas = dict(p.strip().split("=", 1) for p in cabeceras.get("cookie", "").split(";") if "=" in p)
+    portal = cabeceras.get("x-portal")
+    if portal is not None:
+        return galletas.get(galleta(portal, ventana_de(cabeceras))) if portal in PORTALES else None
+    nuestras = [valor for nombre, valor in galletas.items() if nombre.startswith(PREFIJO)]
+    return nuestras[0] if len(nuestras) == 1 else None
+
+
 def token_de(cabeceras: Headers) -> tuple[str | None, str | None]:
     autorizacion = cabeceras.get("authorization", "")
     if autorizacion.lower().startswith("bearer "):
         return autorizacion[7:].strip(), "bearer"
-    galletas = dict(p.strip().split("=", 1) for p in cabeceras.get("cookie", "").split(";") if "=" in p)
-    portal = cabeceras.get("x-portal")
-    if portal is not None:
-        nombre = galleta(portal, ventana_de(cabeceras)) if portal in PORTALES else None
-        return (galletas[nombre], "cookie") if nombre in galletas else (None, None)
-    nuestras = [valor for nombre, valor in galletas.items() if nombre.startswith(PREFIJO)]
-    return (nuestras[0], "cookie") if len(nuestras) == 1 else (None, None)
+    valor = galleta_elegida(cabeceras)
+    return (valor, "cookie") if valor is not None else (None, None)
 
 
 def rechazo(metodo: str, ruta: str, sesion: dict | None, via: str | None, cabeceras: Headers) -> ErrorDeNegocio | None:
