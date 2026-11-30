@@ -11,10 +11,13 @@ from fastapi.exceptions import RequestValidationError
 
 from app.errores import ErrorDeNegocio, responder_error_de_negocio, responder_validacion
 from app.modulos import cuentas, portal
+from app.registro import RegistroDeSolicitudes, configurar_registro
 from app.seguridad import Autenticacion
 from app.modulos import alertas, cancelaciones, danos, faltantes, inventario, pagos, pasarela_simulada, pedidos, reservas
 
 SEGUNDOS_ENTRE_REVISIONES = 5
+
+configurar_registro()
 
 registro = logging.getLogger("expressya.vencimiento")
 registro_pagos = logging.getLogger("expressya.pagos")
@@ -72,6 +75,7 @@ app = FastAPI(title="ExpressYa", lifespan=ciclo_de_vida)
 app.add_exception_handler(ErrorDeNegocio, responder_error_de_negocio)
 app.add_exception_handler(RequestValidationError, responder_validacion)
 app.add_middleware(Autenticacion)
+app.add_middleware(RegistroDeSolicitudes, rutas=app)
 app.include_router(cuentas.router)
 app.include_router(portal.router)
 app.include_router(inventario.router)
