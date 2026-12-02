@@ -36,7 +36,7 @@ La IA comparó toda la documentación final contra el repositorio y presentó ca
 | Diferencia | Recomendación de la IA | Decisión de Ian | Resultado | Evidencia |
 |---|---|---|---|---|
 | El diseño dice JWT y el código usaba sesiones del servidor | Conservar las sesiones y declararlas (no tocar algo que funciona) | **Rechazada:** JWT como el diseño, con lista de revocados para que cerrar sesión corte el acceso al instante | ADR-C7 revisado, `db/05` | SEG-03 en la matriz |
-| Reembolso FALLIDO que la pasarela confirma después (AT-6) | Aceptarlo y declararlo como excepción por ADV-004 | **Aceptada** | ADR-C13 | `test_c2_reembolsos.py` |
+| Reembolso FALLIDO que la pasarela confirma después (AT-6) | Aceptarlo y declararlo como excepción por ADV-004 | **Aceptada** | ADR-C13 | `test_mutantes.py::test_una_confirmacion_tardia_despues_de_un_fallo_se_respeta` |
 | RNF 3 contradice P9 | Reescribirlo sin reasignar pedidos | **Aceptada** | Anexo, sección 4 | Respuesta del cliente P9 |
 | RNF 8 sin umbral del cliente | Mostrar la tasa y dejar la alerta apagada hasta Q-19 | **Aceptada** | ADR-C11 | ALR-01 en la matriz |
 | Log JSON de la sección 8.4 | Implementarlo o declararlo | **Implementarlo**, con los campos del ejemplo del diseño | ADR-C12 | `test_registro_json.py` (TP-020) |
