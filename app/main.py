@@ -11,28 +11,38 @@ from fastapi.exceptions import RequestValidationError
 
 from app.errores import ErrorDeNegocio, responder_error_de_negocio, responder_validacion
 from app.modulos import cuentas, portal
+from app.registro import RegistroDeSolicitudes, configurar_registro
 from app.seguridad import Autenticacion
-from app.modulos import cancelaciones, danos, faltantes, inventario, pagos, pasarela_simulada, pedidos, reservas
+from app.modulos import alertas, cancelaciones, danos, faltantes, inventario, pagos, pasarela_simulada, pedidos, reservas
 
 SEGUNDOS_ENTRE_REVISIONES = 5
 
+configurar_registro()
+
 registro = logging.getLogger("expressya.vencimiento")
 registro_pagos = logging.getLogger("expressya.pagos")
+registro_alertas = logging.getLogger("expressya.alertas")
+
+
+def informar(bitacora, tareas):
+    for nombre, tarea in tareas:
+        resultado = tarea()
+        if resultado:
+            bitacora.info("%s: %s", nombre, resultado)
 
 
 def expirar_reservas():
-    expiradas = reservas.expirar_vencidas()
-    if expiradas:
-        registro.info("Reservas expiradas: %s", expiradas)
+    informar(registro, (("Reservas expiradas", reservas.expirar_vencidas),))
 
 
 def procesar_pagos():
-    for nombre, tarea in (("Eventos EV-01 procesados", pedidos.procesar_eventos_pendientes),
-                          ("Intentos INICIADO recuperados a EN_VERIFICACION", pagos.recuperar_intentos_iniciados),
-                          ("Reembolsos sin enviar recuperados", pagos.recuperar_reembolsos_sin_enviar)):
-        cantidad = tarea()
-        if cantidad:
-            registro_pagos.info("%s: %s", nombre, cantidad)
+    informar(registro_pagos, (("Eventos EV-01 procesados", pedidos.procesar_eventos_pendientes),
+                              ("Intentos INICIADO recuperados a EN_VERIFICACION", pagos.recuperar_intentos_iniciados),
+                              ("Reembolsos sin enviar recuperados", pagos.recuperar_reembolsos_sin_enviar)))
+
+
+def revisar_alertas():
+    informar(registro_alertas, (("Avisos registrados", alertas.revisar),))
 
 
 def ejecutar_ciclo(tarea, bitacora) -> bool:
@@ -54,15 +64,18 @@ async def repetir(tarea, bitacora):
 async def ciclo_de_vida(app: FastAPI):
     tarea_vencimiento = asyncio.create_task(repetir(expirar_reservas, registro))
     tarea_eventos = asyncio.create_task(repetir(procesar_pagos, registro_pagos))
+    tarea_alertas = asyncio.create_task(repetir(revisar_alertas, registro_alertas))
     yield
     tarea_vencimiento.cancel()
     tarea_eventos.cancel()
+    tarea_alertas.cancel()
 
 
 app = FastAPI(title="ExpressYa", lifespan=ciclo_de_vida)
 app.add_exception_handler(ErrorDeNegocio, responder_error_de_negocio)
 app.add_exception_handler(RequestValidationError, responder_validacion)
 app.add_middleware(Autenticacion)
+app.add_middleware(RegistroDeSolicitudes, rutas=app)
 app.include_router(cuentas.router)
 app.include_router(portal.router)
 app.include_router(inventario.router)
@@ -78,8 +91,8 @@ app.include_router(danos.router)
 def esquema_con_sesion():
     if app.openapi_schema is None:
         esquema = get_openapi(title=app.title, version="1.1.0", routes=app.routes)
-        esquema["components"]["securitySchemes"] = {"sesion": {"type": "http", "scheme": "bearer"}}
-        esquema["security"] = [{"sesion": []}]
+        esquema["components"]["securitySchemes"] = {"jwt": {"type": "http", "scheme": "bearer", "bearerFormat": "JWT"}}
+        esquema["security"] = [{"jwt": []}]
         app.openapi_schema = esquema
     return app.openapi_schema
 
@@ -94,4 +107,11 @@ def salud():
     return {"estado": "ok", "hora_servidor": hora}
 
 
-app.mount("/", StaticFiles(directory="static", html=True), name="static")
+class EstaticosSinCache(StaticFiles):
+    def file_response(self, *args, **kwargs):
+        respuesta = super().file_response(*args, **kwargs)
+        respuesta.headers["Cache-Control"] = "no-cache"
+        return respuesta
+
+
+app.mount("/", EstaticosSinCache(directory="static", html=True), name="static")

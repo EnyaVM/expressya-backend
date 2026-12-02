@@ -296,3 +296,65 @@ def test_una_ventana_con_caracteres_raros_no_abre_sesion():
     respuesta = TestClient(app).post("/v1/auth/login", headers={"X-Ventana": "a;b=c"},
                                      json={"usuario": cuenta("INTERNO", [(tienda, "PICKER")]), "clave": CLAVE, "portal": "interno"})
     assert respuesta.status_code == 400
+
+
+def token_de_api(usuario, portal="cliente"):
+    datos = TestClient(app).post("/v1/auth/login", json={"usuario": usuario, "clave": CLAVE, "portal": portal, "entregar_token": True}).json()
+    return datos["token"]
+
+
+def parte(token, indice):
+    import base64
+    import json
+    texto = token.split(".")[indice]
+    return json.loads(base64.urlsafe_b64decode(texto + "=" * (-len(texto) % 4)))
+
+
+def test_el_token_es_un_jwt_firmado_con_identificador_y_vencimiento():
+    token = token_de_api(cuenta("CLIENTE"))
+
+    encabezado, datos = parte(token, 0), parte(token, 1)
+
+    assert token.count(".") == 2
+    assert encabezado["alg"] == "HS256"
+    assert {"sub", "jti", "iat", "exp", "portal"} <= datos.keys()
+    assert datos["exp"] - datos["iat"] == 8 * 3600
+
+
+def test_cerrar_sesion_revoca_el_jwt_aunque_no_haya_vencido():
+    token = token_de_api(cuenta("CLIENTE"))
+    api = TestClient(app)
+    api.headers["Authorization"] = f"Bearer {token}"
+
+    assert api.post("/v1/auth/logout", json={}).status_code == 200
+    assert api.get("/v1/auth/me").status_code == 401
+
+
+def test_un_jwt_alterado_no_abre_sesion():
+    token = token_de_api(cuenta("CLIENTE"))
+    encabezado, datos, firma = token.split(".")
+    alterado = ".".join((encabezado, datos, ("A" if firma[0] != "A" else "B") + firma[1:]))
+
+    assert TestClient(app).get("/v1/auth/me", headers={"Authorization": f"Bearer {alterado}"}).status_code == 401
+
+
+def test_un_jwt_vencido_no_abre_sesion(monkeypatch):
+    import app.seguridad as seguridad
+    from datetime import timedelta
+    monkeypatch.setattr(seguridad, "DURACION", timedelta(seconds=-60))
+    token = token_de_api(cuenta("CLIENTE"))
+
+    assert TestClient(app).get("/v1/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+
+
+def test_con_sesion_la_identidad_sale_del_token_aunque_esten_activos_los_encabezados_de_prueba(monkeypatch):
+    tienda, (producto,) = tienda_con_productos(1)
+    ana = sesion(cuenta("CLIENTE"), "cliente")
+    otra = sesion(cuenta("CLIENTE"), "cliente")
+    pedido = checkout(otra, tienda, producto).json()["pedido"]["pedido_id"]
+    otro_cliente = otra.get(f"/v1/portal/pedido/{pedido}").json()["cliente_id"]
+    monkeypatch.setenv("EXPRESSYA_ENCABEZADOS_DE_PRUEBA", "1")
+
+    respuesta = ana.get(f"/v1/portal/pedido/{pedido}", headers={"Cliente-Id": otro_cliente})
+
+    assert respuesta.status_code == 404

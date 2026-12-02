@@ -41,6 +41,7 @@ SONDAS = {
     '03_clave_intento_pago.sql': "SELECT 1 FROM information_schema.columns WHERE table_schema='expressya' "
                                  "AND table_name='intento_pago' AND column_name='clave_operacion'",
     '04_cuentas_y_sesiones.sql': "SELECT 1 WHERE to_regclass('expressya.cuenta') IS NOT NULL",
+    '05_jwt_revocados.sql': "SELECT 1 WHERE to_regclass('expressya.token_revocado') IS NOT NULL",
     '93_datos_c3.sql': "SELECT 1 FROM expressya.usuario_operativo "
                        "WHERE usuario_id = '88888888-8888-8888-8888-888888888888'",
 }

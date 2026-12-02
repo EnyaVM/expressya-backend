@@ -100,6 +100,7 @@ def abrir_discrepancia(conn, darkstore_id, producto_id, tipo, productor, conteo_
         "VALUES ('EV-03', %s, %s, true, clock_timestamp())",
         (productor, discrepancia_id),
     )
+    registrar_aviso(conn, "DISCREPANCIA_ABIERTA", "DISCREPANCIA", discrepancia_id)
     return discrepancia_id
 
 

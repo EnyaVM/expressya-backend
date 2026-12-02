@@ -43,7 +43,7 @@ def test_cl08_separar_productos_correctamente():
     )
 
     assert respuesta.status_code == 200, respuesta.text
-    assert respuesta.json()["cantidad_separada"] == 2
+    assert respuesta.json()["s"] == 2
 
     # Verificar los saldos de inventario.
     assert saldos_de(tienda_id, producto_id) == (
@@ -236,7 +236,7 @@ def test_cl08_separacion_completa_en_dos_operaciones():
     )
 
     assert segunda.status_code == 200
-    assert segunda.json()["cantidad_separada"] == 3
+    assert segunda.json()["s"] == 3
     assert segunda.json()["estado"] == "SEPARADA"
 
     # Comprobar el estado definitivo.

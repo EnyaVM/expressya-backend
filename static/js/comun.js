@@ -26,7 +26,9 @@ const ETIQUETAS = {
   DANO: 'Daño', REINCORPORACION: 'Reincorporación', DESECHO: 'Desecho', PRODUCTO_RETIRADO: 'Producto retirado por faltante',
   CONTEO: 'Conteo físico', REPORTE_PICKER: 'Reporte del picker', FALTANTE: 'Faltante', DIFERENCIA_SIN_FALTANTE: 'Diferencia sin faltante',
   DISCREPANCIA: 'Discrepancia', RESOLUCION: 'Resolución', RETIRO_RESERVA: 'Retiro de reserva', SEPARACION: 'Separación',
-  ALTA_CUENTA: 'Alta de cuenta', CAMBIO_ACCESO: 'Cambio de acceso', EVENTO_SIN_PROCESAR: 'Evento sin procesar'
+  ALTA_CUENTA: 'Alta de cuenta', CAMBIO_ACCESO: 'Cambio de acceso', EVENTO_SIN_PROCESAR: 'Evento sin procesar',
+  PAGO_EN_VERIFICACION_30_MIN: 'Pago en verificación por 30 minutos', REEMBOLSO_EN_VERIFICACION_30_MIN: 'Devolución en verificación por 30 minutos',
+  DISCREPANCIA_ABIERTA: 'Nueva discrepancia de inventario', TASA_CANCELACIONES_ALTA: 'Cancelaciones por falta de inventario arriba del umbral'
 };
 const label = s => ETIQUETAS[s] || String(s ?? '').replaceAll('_', ' ').toLowerCase();
 const badge = s => {

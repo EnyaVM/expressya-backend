@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from app.db import pool
 from app.errores import ErrorDeNegocio
-from app.seguridad import (DURACION, galleta, abrir_sesion, cerrar_sesion, cifrar_clave, clave_correcta,
+from app.seguridad import (DURACION, galleta, emitir_token, revocar_token, cifrar_clave, clave_correcta,
                            exigir_sesion, ventana_de)
 
 router = APIRouter(tags=["Cuentas y sesiones"])
@@ -119,7 +119,7 @@ def entrar(solicitud: LoginSolicitud, request: Request, response: Response):
         correcta = clave_correcta(solicitud.clave, fila[1] if fila else CLAVE_FICTICIA)
         if fila is None or not correcta or PORTAL_DE[fila[2]] != solicitud.portal:
             raise CREDENCIALES_INVALIDAS
-        token, csrf = abrir_sesion(conn, fila[0], solicitud.portal)
+        token, csrf = emitir_token(conn, fila[0], solicitud.portal)
         cuenta = describir(conn, fila[0]) | {"csrf": csrf}
     if solicitud.entregar_token:
         return cuenta | {"token": token}
@@ -131,7 +131,7 @@ def entrar(solicitud: LoginSolicitud, request: Request, response: Response):
 def salir(request: Request, response: Response):
     sesion = exigir_sesion(request)
     with pool.connection() as conn:
-        cerrar_sesion(conn, request.scope["state"]["token"])
+        revocar_token(conn, sesion)
     response.delete_cookie(galleta(sesion["portal"], ventana_de(request.headers)), path="/")
     return {"estado": "cerrada"}
 
@@ -167,11 +167,9 @@ def cambiar_acceso(cuenta_id: UUID, solicitud: AccesoSolicitud, request: Request
     if cuenta_id == sesion["cuenta_id"]:
         raise ErrorDeNegocio(409, "ESTADO_INCOMPATIBLE", "No puedes cambiar el acceso de tu propia cuenta.")
     with pool.connection() as conn, conn.transaction():
-        if conn.execute("UPDATE cuenta SET activo = %s WHERE cuenta_id = %s RETURNING cuenta_id",
-                        (solicitud.activo, cuenta_id)).fetchone() is None:
+        if conn.execute("UPDATE cuenta SET activo = %s, tokens_desde = CASE WHEN %s THEN tokens_desde ELSE clock_timestamp() END "
+                        "WHERE cuenta_id = %s RETURNING cuenta_id", (solicitud.activo, solicitud.activo, cuenta_id)).fetchone() is None:
             raise ErrorDeNegocio(404, "NO_ENCONTRADO", "La cuenta no existe.")
-        if not solicitud.activo:
-            conn.execute("UPDATE sesion SET cerrada_en = clock_timestamp() WHERE cuenta_id = %s AND cerrada_en IS NULL", (cuenta_id,))
         conn.execute("INSERT INTO auditoria_cuenta (accion, cuenta_id, actor_cuenta_id, detalle) VALUES ('CAMBIO_ACCESO', %s, %s, %s)",
                      (cuenta_id, sesion["cuenta_id"], Jsonb({"activo": solicitud.activo})))
         return describir(conn, cuenta_id)

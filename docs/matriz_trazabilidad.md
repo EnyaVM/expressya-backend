@@ -2,10 +2,10 @@
 
 Generada por `python -m scripts.evidencia_final` sobre una base reconstruida desde `db/*.sql`.
 
-- Commit: `3692815`
-- Fecha: 2026-11-25T13:44:09
+- Commit: `24a3232`
+- Fecha: 2026-11-30T01:16:39
 - Python 3.12.3, PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1), FastAPI 0.110.0, psycopg 3.1.18, pytest 8.1.1
-- Suite completa: 258 de 258 casos pasan (0 fallan)
+- Suite completa: 310 de 310 casos pasan (0 fallan)
 
 | ID | Requisito | Diseño | Código (contrato) | Pruebas | Tipo | Resultado |
 |---|---|---|---|---|---|---|
@@ -25,7 +25,35 @@ Generada por `python -m scripts.evidencia_final` sobre una base reconstruida des
 | C3-RETIRO | Producto retirado durante el pago: se reembolsa lo retirado | CL-11, CL-07, uq_reembolso_linea_quitada | `pedidos.reembolsar_productos_retirados` (CL-07, CL-11) | `test_cl11_sobrecobro.py::test_producto_retirado_durante_el_pago_se_reembolsa_al_confirmar`<br>`test_cl11_sobrecobro.py::test_dos_productos_retirados_reembolsan_cada_uno_una_vez` | Automatizada | PASA |
 | C3-DANO | Daño, inspección y reincorporación con dos personas distintas | CL-14, CL-15, D-09 | `danos.reportar_dano, danos.resolver_inspeccion` (CL-14, CL-15) | `test_cl14_cl15_danos.py::test_un_dano_que_deja_deficit_bloquea_y_abre_discrepancia_d05`<br>`test_cl14_cl15_danos.py::test_at07_reincorporar_lo_apto_exige_una_segunda_persona`<br>`test_cl14_cl15_danos.py::test_quien_inspecciona_no_puede_autorizar_su_propia_inspeccion` | Automatizada | PASA |
 | C4-E2E | Flujo completo: checkout, pago, faltante, cancelación parcial y reembolso | C1 a C3 integrados | `módulos M01 a M06` (CL-02 a CL-16) | `test_e2e_c4.py::test_flujo_completo_checkout_pago_faltante_cancelacion_y_reembolso` | Automatizada | PASA |
-| SEG-01 | Identidad por sesión: nadie opera como otro cliente o empleado | RNF-06 (RBAC), securitySchemes | `seguridad.Autenticacion` (Todos) | `test_cuentas.py::test_sin_sesion_un_id_de_cliente_inventado_no_sirve`<br>`test_cuentas.py::test_con_sesion_no_se_puede_suplantar_a_otro_cliente`<br>`test_cuentas.py::test_administracion_consulta_todo_pero_no_opera` | Automatizada | PASA |
+| SEG-01 | Identidad por JWT: nadie opera como otro cliente o empleado | RNF-06 (RBAC), 6.1 y securitySchemes jwt | `seguridad.Autenticacion` (Todos) | `test_cuentas.py::test_sin_sesion_un_id_de_cliente_inventado_no_sirve`<br>`test_cuentas.py::test_con_sesion_no_se_puede_suplantar_a_otro_cliente`<br>`test_cuentas.py::test_administracion_consulta_todo_pero_no_opera` | Automatizada | PASA |
 | SEG-02 | Perfiles validados en la tienda del pedido, sesiones por pestaña y cuentas auditadas | asignacion_rol, auditoria_cuenta | `cuentas.dar_de_alta, cuentas.cambiar_acceso` (Cuentas) | `test_cuentas.py::test_administracion_da_de_alta_personal_con_perfiles_y_queda_auditado`<br>`test_cuentas.py::test_desactivar_una_cuenta_corta_su_sesion_abierta`<br>`test_permisos_por_tienda.py::test_un_responsable_de_otra_tienda_no_aprueba_el_pago`<br>`test_cuentas.py::test_tienda_e_interno_conservan_su_propia_sesion_en_el_mismo_navegador`<br>`test_cuentas.py::test_dos_cuentas_internas_conviven_en_pestanas_del_mismo_navegador` | Automatizada | PASA |
+| SEG-03 | JWT firmado; cerrar sesión lo revoca al instante y uno alterado o vencido no entra | 6.1, 7.1 (llaves JWT en Vault), ADR-C7 | `seguridad.emitir_token, seguridad.leer_sesion` (Cuentas) | `test_cuentas.py::test_el_token_es_un_jwt_firmado_con_identificador_y_vencimiento`<br>`test_cuentas.py::test_cerrar_sesion_revoca_el_jwt_aunque_no_haya_vencido`<br>`test_cuentas.py::test_un_jwt_alterado_no_abre_sesion`<br>`test_cuentas.py::test_un_jwt_vencido_no_abre_sesion`<br>`test_cuentas.py::test_reactivar_una_cuenta_no_revive_sus_sesiones_anteriores` | Automatizada | PASA |
+| ALR-01 | Alertas: pago o reembolso 30 min en verificación, discrepancia nueva y tasa de cancelaciones | PV-05, HU-09 (P11), RNF 8 / HU-18 | `alertas.revisar, faltantes.abrir_discrepancia` (CL-18) | `test_alertas.py::test_pv05_avisa_una_sola_vez_un_pago_en_verificacion_por_30_minutos`<br>`test_alertas.py::test_pv05_avisa_un_reembolso_en_verificacion_por_30_minutos`<br>`test_alertas.py::test_hu09_abrir_una_discrepancia_avisa_al_supervisor_de_la_tienda`<br>`test_alertas.py::test_rnf08_el_portal_muestra_la_tasa_de_cancelaciones_por_falta_de_inventario`<br>`test_alertas.py::test_rnf08_sin_umbral_definido_no_hay_alerta` | Automatizada | PASA |
+| OBS-01 | Log JSON con correlación, contrato, clave, objeto, resultado y duración, sin datos sensibles | 8.4 | `registro.RegistroDeSolicitudes` (Todos) | `test_registro_json.py::test_cada_solicitud_deja_una_linea_json_con_correlacion_contrato_clave_y_duracion`<br>`test_registro_json.py::test_tp020_los_logs_no_llevan_claves_tokens_ni_cookies` | Automatizada | PASA |
+
+## Pruebas críticas del diseño (TP-001 a TP-020, sección 10.2)
+
+| TP | Qué comprueba | Pruebas automáticas | Resultado |
+|---|---|---|---|
+| TP-001 | Expiración a los 300 s | `test_reservas_cierre.py::test_una_reserva_vencida_expira_y_regresa_las_unidades`<br>`test_ciclos.py::test_el_ciclo_de_vencimiento_expira_una_reserva_vencida` | PASA |
+| TP-002 | Repeticiones de CL-04 y de la notificación | `test_c2_pagos.py::test_misma_clave_devuelve_la_respuesta_guardada`<br>`test_c2_pagos.py::test_misma_clave_con_otro_monto_da_conflicto_de_clave`<br>`test_c2_pagos.py::test_notificacion_repetida_no_cambia_nada` | PASA |
+| TP-003 | Faltante: bloqueo, NO_SURTIBLE y retiro de reservas | `test_cl10_faltante.py::test_picker_reporta_faltante_y_bloquea_solo_ese_producto`<br>`test_cl10_faltante.py::test_el_faltante_marca_las_lineas_de_otros_pedidos_y_retira_reservas_activas` | PASA |
+| TP-004 | Asignación FIFO de D-05 y doble resolución | `test_cl12_resolucion.py::test_d05_reparte_por_orden_de_compromiso_y_cancela_al_ultimo`<br>`test_cl12_resolucion.py::test_resolver_dos_veces_da_409_y_la_misma_clave_devuelve_la_respuesta_guardada` | PASA |
+| TP-005 | Pago tardío: caso B con reembolso del 100 % | `test_c2_confirmacion.py::test_caso_b_pago_tardio_reembolsa_el_100_por_ciento_sin_revivir_la_reserva` | PASA |
+| TP-006 | Última unidad con compradores simultáneos | `test_checkout.py::test_la_ultima_unidad_la_gana_exactamente_un_cliente` | PASA |
+| TP-007 | Disponible o agotado por tienda, sin cantidades | `test_tp_diseno.py::test_tp007_la_disponibilidad_es_por_tienda_y_nunca_muestra_cantidades`<br>`test_portal.py::test_catalogo_publico_no_expone_saldos` | PASA |
+| TP-008 | Reincorporar o desechar con dos personas | `test_cl14_cl15_danos.py::test_at07_reincorporar_lo_apto_exige_una_segunda_persona`<br>`test_cl14_cl15_danos.py::test_quien_inspecciona_no_puede_autorizar_su_propia_inspeccion`<br>`test_cl14_cl15_danos.py::test_una_inspeccion_se_resuelve_una_sola_vez`<br>`test_cl14_cl15_danos.py::test_lo_no_apto_se_desecha_y_no_se_puede_reincorporar` | PASA |
+| TP-009 | TTL inmutable en el DDL | `test_tp_diseno.py::test_tp009_el_plazo_no_se_mueve_y_no_se_expira_antes_de_tiempo`<br>`test_tp_diseno.py::test_tp009_una_reserva_cerrada_no_se_reactiva` | PASA |
+| TP-010 | Empate pago contra vencimiento | `test_c2_confirmacion.py::test_carrera_pago_contra_vencimiento_gana_una_sola_sentencia`<br>`test_at02_limite_300s.py::test_at02_una_aprobacion_a_los_300_s_no_compromete_y_se_reembolsa` | PASA |
+| TP-011 | Reembolso con respuesta perdida y uno a la vez | `test_c2_reembolsos.py::test_reembolso_sin_respuesta_queda_en_verificacion_sin_reenviar_y_el_segundo_espera`<br>`test_c2_reembolsos.py::test_cl17_solo_reintenta_desde_reembolso_fallido`<br>`test_c2_reembolsos.py::test_el_reembolso_nunca_supera_lo_cobrado` | PASA |
+| TP-012 | PR-01: un checkout ACTIVA por cliente (propuesta, Q-18) | `test_checkout.py::test_un_cliente_con_checkout_activo_no_puede_abrir_otro` | PASA |
+| TP-013 | Separar contra cancelar a la vez | `test_tp_diseno.py::test_tp013_separar_y_cancelar_a_la_vez_nunca_pasan_de_q`<br>`test_cl08_separacion.py::test_cl08_concurrencia_no_sobresepara` | PASA |
+| TP-014 | Timeout de pasarela, intento abierto y alerta a los 30 min | `test_c2_pagos.py::test_sin_respuesta_de_la_pasarela_responde_202_en_verificacion`<br>`test_c2_pagos.py::test_con_intento_abierto_otro_pago_da_intento_abierto`<br>`test_alertas.py::test_pv05_avisa_una_sola_vez_un_pago_en_verificacion_por_30_minutos` | PASA |
+| TP-015 | Saldos no negativos (tr_saldo_*) | `test_cl14_cl15_danos.py::test_un_dano_que_deja_deficit_bloquea_y_abre_discrepancia_d05`<br>`test_checkout.py::test_pedir_mas_de_lo_disponible_da_sin_disponible` | PASA |
+| TP-016 | Caída antes del COMMIT | `test_tp_diseno.py::test_tp016_una_caida_antes_del_commit_no_deja_nada_y_la_repeticion_crea_una_sola_reserva` | PASA |
+| TP-017 | Dos intentos distintos del mismo pedido | `test_c2_pagos.py::test_con_intento_abierto_otro_pago_da_intento_abierto`<br>`test_c2_confirmacion.py::test_cobro_duplicado_se_reembolsa_y_el_inventario_se_compromete_una_sola_vez` | PASA |
+| TP-018 | Cancelación del cliente y preparación iniciada | `test_cancelaciones.py::test_cliente_cancela_pedido_confirmado_y_recibe_reembolso_total`<br>`test_cancelaciones.py::test_preparacion_iniciada_impide_la_cancelacion_del_cliente` | PASA |
+| TP-019 | Restauración con WAL | — | No ejecutada: es de QA con la topología de la sección 7 y depende de Q-11 (RPO, RTO y respaldos); declarada en el anexo de cambios |
+| TP-020 | Log sin datos sensibles | `test_registro_json.py::test_tp020_los_logs_no_llevan_claves_tokens_ni_cookies` | PASA |
 
 Además de lo automatizado, el recorrido en navegador (sección 9 del README) se hace a mano en la demostración.

@@ -5,8 +5,10 @@ import os
 import re
 import secrets
 from datetime import timedelta
+from uuid import uuid4
 
 import anyio
+import jwt
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 
@@ -23,6 +25,9 @@ SIN_CSRF = ("/v1/auth/login", "/v1/auth/registro")
 MUTABLES_PARA_ADMINISTRACION = ("/v1/auth/", "/v1/admin/", "/simulador/", "/v1/pasarela/notificaciones")
 IDENTIDADES = (b"cliente-id", b"usuario-id")
 SCRYPT = {"n": 2**14, "r": 8, "p": 1}
+ALGORITMO = "HS256"
+SECRETO = os.getenv("EXPRESSYA_JWT_SECRETO") or secrets.token_urlsafe(48)
+TOLERANCIA_RELOJ = 5
 
 
 def cifrar_clave(clave: str) -> str:
@@ -37,36 +42,42 @@ def clave_correcta(clave: str, guardada: str) -> bool:
     return hmac.compare_digest(calculada, base64.b64decode(derivada))
 
 
-def huella(token: str) -> bytes:
-    return hashlib.sha256(token.encode()).digest()
+def emitir_token(conn, cuenta_id, portal: str) -> tuple[str, str]:
+    ahora = float(conn.execute("SELECT extract(epoch FROM clock_timestamp())").fetchone()[0])
+    csrf = secrets.token_urlsafe(32)
+    reclamos = {"sub": str(cuenta_id), "portal": portal, "csrf": csrf, "jti": str(uuid4()),
+                "iat": ahora, "exp": ahora + DURACION.total_seconds()}
+    return jwt.encode(reclamos, SECRETO, algorithm=ALGORITMO), csrf
 
 
-def abrir_sesion(conn, cuenta_id, portal: str) -> tuple[str, str]:
-    token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
-    conn.execute(
-        "INSERT INTO sesion (token_hash, cuenta_id, portal, csrf, expira_en) "
-        "VALUES (%s, %s, %s, %s, clock_timestamp() + %s)",
-        (huella(token), cuenta_id, portal, csrf, DURACION),
-    )
-    return token, csrf
+def revocar_token(conn, sesion: dict) -> None:
+    conn.execute("INSERT INTO token_revocado (jti, cuenta_id, expira_en) VALUES (%s, %s, to_timestamp(%s)) "
+                 "ON CONFLICT (jti) DO NOTHING", (sesion["jti"], sesion["cuenta_id"], sesion["exp"]))
 
 
-def cerrar_sesion(conn, token: str) -> None:
-    conn.execute("UPDATE sesion SET cerrada_en = clock_timestamp() WHERE token_hash = %s AND cerrada_en IS NULL",
-                 (huella(token),))
+def reclamos_validos(token: str) -> dict | None:
+    try:
+        return jwt.decode(token, SECRETO, algorithms=[ALGORITMO], leeway=TOLERANCIA_RELOJ,
+                          options={"require": ["sub", "jti", "iat", "exp", "portal", "csrf"]})
+    except jwt.InvalidTokenError:
+        return None
 
 
 def leer_sesion(token: str) -> dict | None:
+    reclamos = reclamos_validos(token)
+    if reclamos is None:
+        return None
     with pool.connection() as conn:
         fila = conn.execute(
-            "SELECT c.cuenta_id, c.tipo, c.cliente_id, c.usuario_id, s.csrf, s.portal "
-            "FROM sesion s JOIN cuenta c USING (cuenta_id) "
-            "WHERE s.token_hash = %s AND s.cerrada_en IS NULL AND s.expira_en > clock_timestamp() AND c.activo",
-            (huella(token),),
+            "SELECT c.cuenta_id, c.tipo, c.cliente_id, c.usuario_id FROM cuenta c "
+            "WHERE c.cuenta_id = %s AND c.activo AND to_timestamp(%s) >= c.tokens_desde "
+            "AND NOT EXISTS (SELECT 1 FROM token_revocado r WHERE r.jti = %s)",
+            (reclamos["sub"], reclamos["iat"], reclamos["jti"]),
         ).fetchone()
     if fila is None:
         return None
-    return dict(zip(("cuenta_id", "tipo", "cliente_id", "usuario_id", "csrf", "portal"), fila))
+    return dict(zip(("cuenta_id", "tipo", "cliente_id", "usuario_id"), fila)) | {
+        k: reclamos[k] for k in ("csrf", "portal", "jti", "exp")}
 
 
 def encabezados_de_prueba() -> bool:
@@ -84,17 +95,21 @@ def galleta(portal: str, ventana: str | None = None) -> str:
     return PREFIJO + portal + (f"_{ventana}" if ventana else "")
 
 
+def galleta_elegida(cabeceras: Headers) -> str | None:
+    galletas = dict(p.strip().split("=", 1) for p in cabeceras.get("cookie", "").split(";") if "=" in p)
+    portal = cabeceras.get("x-portal")
+    if portal is not None:
+        return galletas.get(galleta(portal, ventana_de(cabeceras))) if portal in PORTALES else None
+    nuestras = [valor for nombre, valor in galletas.items() if nombre.startswith(PREFIJO)]
+    return nuestras[0] if len(nuestras) == 1 else None
+
+
 def token_de(cabeceras: Headers) -> tuple[str | None, str | None]:
     autorizacion = cabeceras.get("authorization", "")
     if autorizacion.lower().startswith("bearer "):
         return autorizacion[7:].strip(), "bearer"
-    galletas = dict(p.strip().split("=", 1) for p in cabeceras.get("cookie", "").split(";") if "=" in p)
-    portal = cabeceras.get("x-portal")
-    if portal is not None:
-        nombre = galleta(portal, ventana_de(cabeceras)) if portal in PORTALES else None
-        return (galletas[nombre], "cookie") if nombre in galletas else (None, None)
-    nuestras = [valor for nombre, valor in galletas.items() if nombre.startswith(PREFIJO)]
-    return (nuestras[0], "cookie") if len(nuestras) == 1 else (None, None)
+    valor = galleta_elegida(cabeceras)
+    return (valor, "cookie") if valor is not None else (None, None)
 
 
 def rechazo(metodo: str, ruta: str, sesion: dict | None, via: str | None, cabeceras: Headers) -> ErrorDeNegocio | None:
@@ -140,7 +155,6 @@ class Autenticacion:
             return
         scope["headers"] = con_identidad(list(scope["headers"]), sesion)
         scope.setdefault("state", {})["sesion"] = sesion
-        scope["state"]["token"] = token
         await self.app(scope, receive, send)
 
 

@@ -12,3 +12,4 @@ __pycache__/
 .metrics/
 target/
 cuentas_demo.txt
+coverage.xml
